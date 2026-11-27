@@ -1,0 +1,11 @@
+build/
+.openorbis/
+toolchain.tar.gz
+*.pkg
+*.pkg.sha256
+sce_sys/
+sce_module/
+eboot.bin
+pkg.gp4
+Multiboot_FTP/
+*.tar.xz
