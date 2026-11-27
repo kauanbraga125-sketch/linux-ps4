@@ -1,5 +1,5 @@
 TITLE       := Nobara Launcher
-VERSION     := 00.11
+VERSION     := 00.12
 TITLE_ID    := NBRA00001
 CONTENT_ID  := IV0000-NBRA00001_00-NOBARALAUNCH0000
 
@@ -11,7 +11,7 @@ CC          := clang
 CXX         := clang++
 LD          := ld.lld
 
-LIBS := -lc -lkernel -lc++ -lSceNet
+LIBS := -lc -lkernel -lc++ -lSceNet -lSceSysmodule -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad -lSDL2
 CFLAGS   := --target=x86_64-pc-freebsd12-elf -fPIC -O2 -funwind-tables -c -DORBIS -DNOBARA_PS4 -D_GNU_SOURCE \
             -isysroot $(TOOLCHAIN) -isystem $(TOOLCHAIN)/include
 CXXFLAGS := $(CFLAGS) -std=c++11 -fexceptions -fcxx-exceptions -isystem $(TOOLCHAIN)/include/c++/v1
