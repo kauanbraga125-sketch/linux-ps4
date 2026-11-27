@@ -10,7 +10,7 @@
 #include <orbis/libkernel.h>
 #endif
 static const unsigned PORT=9090;
-static const size_t MAX_PAYLOAD=4*1024*1024;
+static const size_t PAYLOAD_SIZE=538048; // Multiboot v1.5.0-beta.8, firmware 14.02
 static void notify(const char* msg) {
     std::puts(msg);
 #ifdef NOBARA_PS4
@@ -40,7 +40,7 @@ static bool paths(Paths& p,const char* pre) {
         && path(p.args,sizeof(p.args),pre,"/data/linux/boot/bootargs.txt")
         && path(p.rootfs,sizeof(p.rootfs),pre,"/user/home/nobara-ps4-rootfs.tar.xz")
         && path(p.image,sizeof(p.image),pre,"/user/home/nobara-ps4.img")
-        && path(p.payload,sizeof(p.payload),pre,"/data/payloads/linux-2048mb.bin");
+        && path(p.payload,sizeof(p.payload),pre,"/data/payloads/linux-2048mb-14.02.bin");
 }
 static const char* validate(const Paths& p) {
     const unsigned char hdr[]={'H','d','r','S'},gz[]={0x1f,0x8b},xz[]={0xfd,0x37,0x7a,0x58,0x5a,0};
@@ -49,7 +49,7 @@ static const char* validate(const Paths& p) {
     if(!regular(p.args,1)) return "bootargs.txt ausente ou vazio.";
     if(!regular(p.image,1)&&!(regular(p.rootfs,12)&&signature(p.rootfs,0,xz,sizeof(xz)))) return "Nobara ausente: copie nobara-ps4-rootfs.tar.xz.";
     struct stat st={};
-    if(stat(p.payload,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<=0||static_cast<uint64_t>(st.st_size)>MAX_PAYLOAD) return "Payload Linux ausente, vazio ou acima de 4 MiB.";
+    if(stat(p.payload,&st)!=0||!S_ISREG(st.st_mode)||st.st_size!=static_cast<decltype(st.st_size)>(PAYLOAD_SIZE)) return "Use linux-2048mb-14.02.bin original (538048 bytes).";
     return nullptr;
 }
 #ifdef NOBARA_PS4
@@ -57,7 +57,7 @@ static int launch(const Paths& p) {
     FILE* f=std::fopen(p.payload,"rb"); if(!f){notify("Falha ao abrir payload.");return 1;}
     if(std::fseek(f,0,SEEK_END)!=0){std::fclose(f);notify("Falha ao medir payload.");return 1;}
     long len=std::ftell(f);
-    if(len<=0||static_cast<unsigned long>(len)>MAX_PAYLOAD||std::fseek(f,0,SEEK_SET)!=0){std::fclose(f);notify("Payload invalido.");return 1;}
+    if(len!=static_cast<long>(PAYLOAD_SIZE)||std::fseek(f,0,SEEK_SET)!=0){std::fclose(f);notify("Payload invalido.");return 1;}
     unsigned char* data=static_cast<unsigned char*>(std::malloc(static_cast<size_t>(len)));
     if(!data){std::fclose(f);notify("Memoria insuficiente.");return 1;}
     size_t n=std::fread(data,1,static_cast<size_t>(len),f);

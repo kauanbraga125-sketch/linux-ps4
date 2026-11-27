@@ -11,7 +11,7 @@ class TestLauncher(unittest.TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)
         self.root=pathlib.Path(temp.name)
-        for name,data in {"data/linux/boot/bzImage":b"\0"*0x202+b"HdrS"+b"\0"*20,"data/linux/boot/initramfs.cpio.gz":b"\x1f\x8b"+b"\0"*12,"data/linux/boot/bootargs.txt":b"quiet\n","user/home/nobara-ps4-rootfs.tar.xz":b"\xfd7zXZ\0"+b"\0"*20,"data/payloads/linux-2048mb.bin":b"TEST_ONLY_NOT_EXECUTABLE"}.items():
+        for name,data in {"data/linux/boot/bzImage":b"\0"*0x202+b"HdrS"+b"\0"*20,"data/linux/boot/initramfs.cpio.gz":b"\x1f\x8b"+b"\0"*12,"data/linux/boot/bootargs.txt":b"quiet\n","user/home/nobara-ps4-rootfs.tar.xz":b"\xfd7zXZ\0"+b"\0"*20,"data/payloads/linux-2048mb-14.02.bin":b"TEST_ONLY_NOT_EXECUTABLE".ljust(538048,b"\0")}.items():
             p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data)
     def run_app(self): return subprocess.run([str(self.bin),str(self.root)],capture_output=True,text=True)
     def check_bad(self,path,data=None):
@@ -30,8 +30,13 @@ class TestLauncher(unittest.TestCase):
         (self.root/"user/home/nobara-ps4-rootfs.tar.xz").unlink()
         (self.root/"user/home/nobara-ps4.img").write_bytes(b"test")
         self.assertEqual(self.run_app().returncode,0)
-    def test_empty_payload(self): self.check_bad("data/payloads/linux-2048mb.bin",b"")
+    def test_empty_payload(self): self.check_bad("data/payloads/linux-2048mb-14.02.bin",b"")
     def test_large_payload(self):
-        with (self.root/"data/payloads/linux-2048mb.bin").open("wb") as f:f.truncate(4*1024*1024+1)
+        with (self.root/"data/payloads/linux-2048mb-14.02.bin").open("wb") as f:f.truncate(4*1024*1024+1)
         self.assertEqual(self.run_app().returncode,1)
+    def test_old_firmware_payload_not_accepted(self):
+        p=self.root/"data/payloads/linux-2048mb-14.02.bin"
+        p.rename(p.with_name("linux-2048mb.bin"))
+        self.assertEqual(self.run_app().returncode,1)
+    def test_wrong_size(self): self.check_bad("data/payloads/linux-2048mb-14.02.bin",b"x"*345472)
 if __name__=="__main__":unittest.main(verbosity=2)

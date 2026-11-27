@@ -1,26 +1,26 @@
-# Nobara Launcher PS4 v0.1 experimental
+# Nobara Launcher PS4 v0.1.1 experimental (firmware 14.02)
 
 Um aplicativo homebrew que valida a presenca dos arquivos do PS4 Multiboot e envia o carregador original ao BinLoader do GoldHEN exclusivamente em 127.0.0.1:9090. O aplicativo nao instala drivers, nao altera particoes e nao incorpora a distribuicao Linux. Abrir o PKG e o gatilho de boot, sem segunda confirmacao. O Multiboot e quem instala e inicia o Linux.
 
 ## Build
 
-Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): selecione a compilacao bem-sucedida e baixe o artefato NobaraLauncher-PS4. Inclui PKG, SHA-256, README e script de download dos arquivos originais. O host executa 9 testes de verificacao (sem executar payloads). O OpenOrbis v0.5.4 e verificado por SHA-256.
+Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): selecione a compilacao bem-sucedida e baixe o artefato NobaraLauncher-PS4-FW1402. Inclui PKG, SHA-256, README e script de download dos arquivos originais. O host executa 11 testes de verificacao (sem executar payloads). O OpenOrbis v0.5.4 e verificado por SHA-256.
 
-## Instalacao e primeiro teste (firmware 13.52)
+## Instalacao e primeiro teste (firmware 14.02)
 
 1. Faca backup dos saves e dados importantes. Confirme o modelo CUH; Baikal continua experimental. Nao altere o firmware.
-2. Baixe os quatro arquivos da [release original Multiboot beta 8](https://github.com/blue0x1/ps4-multiboot/releases/tag/v1.5.0-beta.8) ou use tools/baixar_multiboot.ps1 no Windows (verifica SHA-256). Nao use o payload especifico para 14.02 no 13.52.
+2. Baixe os quatro arquivos da [release original Multiboot beta 8](https://github.com/blue0x1/ps4-multiboot/releases/tag/v1.5.0-beta.8) ou use tools/baixar_multiboot.ps1 no Windows (verifica SHA-256). Use exclusivamente linux-2048mb-14.02.bin, de 538048 bytes. Nao abra o PKG v0.1 anterior.
 3. Use GoldHEN FTP, porta 2121, transferencia **binaria**. Nao sobrescreva outros arquivos sem backup.
 
 | Arquivo | Pasta no PS4 |
 | --- | --- |
 | bzImage, initramfs.cpio.gz, bootargs.txt | /data/linux/boot/ |
-| linux-2048mb.bin | /data/payloads/ |
+| linux-2048mb-14.02.bin | /data/payloads/ |
 | nobara-ps4-rootfs.tar.xz | /user/home/ |
 
 4. O Nobara deve ser um rootfs x86_64, nao imagem ISO ou disco. Nao extraia. Verifique a integridade no PC com xz -t (Linux/WSL) ou 7-Zip Testar.
-5. Teste o boot do Multiboot original pelo GoldHEN primeiro. Selecione Nobara e Install to PS4. O upstream usa um arquivo de imagem no HD e deixa 10 GB livres para o sistema; nao prossiga se houver solicitacao de formatar o HD. Escolha tamanho suficiente para Nobara e jogos. A primeira inicializacao pode ficar sem sinal por 1-2 minutos.
-6. Instale o PKG experimental, ative o BinLoader local no GoldHEN e abra o aplicativo. Com apenas uma distro instalada, o Multiboot inicia automaticamente; com varias, pode mostrar o menu. O aviso de envio nao prova que o boot deu certo.
+5. Teste o boot do Multiboot original pelo GoldHEN primeiro. Selecione Nobara e Install to PS4. O upstream usa um arquivo de imagem no HD e deixa 10 GB livres para o sistema; nao prossiga se houver solicitacao de formatar o HD. Escolha tamanho suficiente para Nobara e jogos. A primeira inicializacao pode ficar sem sinal por 1-2 minutos. A documentacao upstream informa que no firmware 14.02 a primeira tentativa pode desligar o PS4; se isso ocorrer, verifique o console antes de repetir. Nao interrompa uma instalacao em andamento.
+6. Instale o PKG v0.1.1 FW1402 experimental, ative o BinLoader local no GoldHEN e abra o aplicativo. Com apenas uma distro instalada, o Multiboot inicia automaticamente; com varias, pode mostrar o menu. O aviso de envio nao prova que o boot deu certo.
 
 ## GPU
 
