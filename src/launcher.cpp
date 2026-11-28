@@ -150,9 +150,11 @@ static bool ends(const std::string& s,const char* suffix) {
     const size_t n=std::strlen(suffix);
     return s.size()>=n&&s.compare(s.size()-n,n,suffix)==0;
 }
+#ifdef NOBARA_PS4
 static bool candidate(const std::string& s) {
     return ends(s,".tar.xz")||ends(s,".tar.gz")||ends(s,".tar.bz2")||ends(s,".img");
 }
+#endif
 static bool multiboot_path(const std::string& file,const std::string& prefix="") {
     const std::string home=prefix+"/user/home/";
     if(file.compare(0,home.size(),home)!=0||file.find('/',home.size())!=std::string::npos)return false;
