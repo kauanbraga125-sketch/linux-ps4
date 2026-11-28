@@ -81,4 +81,15 @@ class TestLauncher(unittest.TestCase):
         r=self.run_app(path)
         self.assertEqual(r.returncode,1)
         self.assertIn("ARQUIVO SELECIONADO: INVALIDO ASSINATURA",r.stdout)
+    def test_payload_byte_count(self):
+        r=self.run_app()
+        self.assertEqual(r.returncode,0)
+        self.assertIn("PAYLOAD 14.02: OK - 538048 B",r.stdout)
+    def test_large_rootfs_byte_count(self):
+        p=self.root/"user/home/nobara-ps4-rootfs.tar.xz"
+        size=5*1024**3+17
+        with p.open("r+b") as f: f.truncate(size)
+        r=self.run_app()
+        self.assertEqual(r.returncode,0)
+        self.assertIn("NOBARA ROOTFS XZ: OK - %d B"%size,r.stdout)
 if __name__=="__main__":unittest.main(verbosity=2)

@@ -78,7 +78,7 @@ static void draw() {
     if(!renderer||!window)return;
     SDL_SetRenderDrawColor(renderer,12,20,32,255);SDL_RenderClear(renderer);
     SDL_Rect banner={0,0,1920,180};SDL_SetRenderDrawColor(renderer,32,67,112,255);SDL_RenderFillRect(renderer,&banner);
-    text_at("NOBARA LAUNCHER 0.1.4",110,64,10,240,245,255);
+    text_at("NOBARA LAUNCHER 0.1.5",110,64,10,240,245,255);
     if(browsing){draw_browser();SDL_RenderPresent(renderer);SDL_UpdateWindowSurface(window);return;}
     text_at("FIRMWARE 14.02 - DIAGNOSTICO DE ACESSO E ARQUIVOS",110,205,5,130,190,255);
     text_at(status,110,257,5,state<0?255:180,state<0?135:240,155);
@@ -117,11 +117,24 @@ static Probe inspect(const char* p,uint64_t min,uint64_t exact=0,long off=0,cons
         const int e=errno?errno:EIO;
         return {e==ENOENT?"AUSENTE":(e==EACCES||e==EPERM?"ERRO ACESSO":"ERRO STAT"),e,0};
     }
-    if(!S_ISREG(st.st_mode)||st.st_size<0)return {"INVALIDO TIPO",0,0};
-    const uint64_t size=static_cast<uint64_t>(st.st_size);
-    if(size<min||(exact&&size!=exact))return {"INVALIDO TAMANHO",0,size};
+    if(!S_ISREG(st.st_mode))return {"INVALIDO TIPO",0,0};
+    // Firmware 14.02 hardware report: stat.st_size appears to expose block
+    // counts through this SDK ABI. Measure bytes on the opened file instead.
+    // Both the PS4 and supported host test target use 64-bit long.
+    static_assert(sizeof(long)>=8,"64-bit file offsets required");
     FILE* f=std::fopen(p,"rb");
-    if(!f){int e=errno?errno:EIO;return {"ERRO ABRIR",e,size};}
+    if(!f){const int e=errno?errno:EIO;return {"ERRO ABRIR",e,0};}
+    errno=0;
+    if(std::fseek(f,0,SEEK_END)!=0){
+        const int e=errno?errno:EIO;std::fclose(f);return {"ERRO MEDIR SEEK",e,0};
+    }
+    errno=0;
+    const long len=std::ftell(f);
+    if(len<0){
+        const int e=errno?errno:EIO;std::fclose(f);return {"ERRO MEDIR TELL",e,0};
+    }
+    const uint64_t size=static_cast<uint64_t>(len);
+    if(size<min||(exact&&size!=exact)){std::fclose(f);return {"INVALIDO TAMANHO",0,size};}
     unsigned char b[8]={};
     const size_t want=magic?magic_n:1;
     int e=0;const char* reason=nullptr;
