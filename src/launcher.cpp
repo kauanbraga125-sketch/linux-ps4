@@ -5,11 +5,15 @@
 #include <cstring>
 #include <cstdint>
 #include <sys/stat.h>
+#include <cerrno>
+#include <dirent.h>
+#include <cstdarg>
 #ifdef NOBARA_PS4
 #include <orbis/Net.h>
 #include <orbis/libkernel.h>
 #include <orbis/Sysmodule.h>
 #include <SDL2/SDL.h>
+#include "native_catalog.h"
 #endif
 static const unsigned PORT=9090;
 static const size_t PAYLOAD_SIZE=538048; // Multiboot v1.5.0-beta.8, firmware 14.02
@@ -17,7 +21,9 @@ static const size_t PAYLOAD_SIZE=538048; // Multiboot v1.5.0-beta.8, firmware 14
 static SDL_Window* window=nullptr;
 static SDL_Renderer* renderer=nullptr;
 static char status[160]="APP ABERTO - AGUARDANDO TESTE";
-static int state=0; // 0 idle, 1 checked, 2 attempted, -1 error
+static int state=0; // 0 idle, 1 checked, 2 attempted, -1 error, 3 confirm
+static char rows[16][192]={};
+static int row_count=0;
 static const char* glyphs[]={
 "01110100011000111111100011000110001","11110100011000111110100011000111110",
 "01111100001000010000100001000001111","11110100011000110001100011000111110",
@@ -62,11 +68,15 @@ static void draw() {
     if(!renderer||!window)return;
     SDL_SetRenderDrawColor(renderer,12,20,32,255);SDL_RenderClear(renderer);
     SDL_Rect banner={0,0,1920,180};SDL_SetRenderDrawColor(renderer,32,67,112,255);SDL_RenderFillRect(renderer,&banner);
-    text_at("NOBARA LAUNCHER 0.1.2",110,64,10,240,245,255);
-    text_at("FIRMWARE 14.02 - DIAGNOSTICO",110,245,7,130,190,255);
-    text_at(status,110,400,6,state<0?255:180,state<0?135:240,155);
-    text_at(state==1?"X: CONFIRMAR BOOT LINUX":"X: VERIFICAR ARQUIVOS",110,780,7,235,240,250);
-    text_at("O: SAIR - NENHUM BOOT AUTOMATICO",110,880,6,180,190,205);
+    text_at("NOBARA LAUNCHER 0.1.3",110,64,10,240,245,255);
+    text_at("FIRMWARE 14.02 - DIAGNOSTICO DE ACESSO E ARQUIVOS",110,205,5,130,190,255);
+    text_at(status,110,257,5,state<0?255:180,state<0?135:240,155);
+    for(int i=0;i<row_count;i++){
+        bool bad=std::strstr(rows[i],"ERRO")||std::strstr(rows[i],"AUSENTE")||std::strstr(rows[i],"INVALIDO");
+        text_at(rows[i],110,315+i*38,4,bad?255:205,bad?164:220,bad?150:235);
+    }
+    text_at(state==3?"X: CONFIRMAR BOOT - O: CANCELAR":state==1?"X: REVERIFICAR - TRIANGULO: PREPARAR BOOT":"X: VERIFICAR ACESSO E ARQUIVOS",110,940,5,235,240,250);
+    text_at("O: SAIR - SEM BOOT AUTOMATICO",110,996,4,180,190,205);
     SDL_RenderPresent(renderer);SDL_UpdateWindowSurface(window);
 }
 #endif
@@ -79,15 +89,39 @@ static void notify(const char* msg) {
     draw();
 #endif
 }
-static bool regular(const char* p,size_t min) {
-    struct stat st={};
-    return stat(p,&st)==0 && S_ISREG(st.st_mode) && st.st_size>=0 && static_cast<uint64_t>(st.st_size)>=min;
+static void report(const char* fmt,...) {
+    char msg[192]={};
+    va_list ap;va_start(ap,fmt);std::vsnprintf(msg,sizeof(msg),fmt,ap);va_end(ap);
+    std::puts(msg);
+#ifdef NOBARA_PS4
+    if(row_count<16)std::snprintf(rows[row_count++],sizeof(rows[0]),"%s",msg);
+    FILE* f=std::fopen("/data/nobara-launcher.log","a");
+    if(f){std::fprintf(f,"%s\n",msg);std::fclose(f);}
+#endif
 }
-static bool signature(const char* p,long off,const unsigned char* expected,size_t n) {
-    FILE* f=std::fopen(p,"rb"); if(!f) return false;
+struct Probe { const char* reason; int error; uint64_t bytes; bool ok()const{return reason==nullptr;} };
+static Probe inspect(const char* p,uint64_t min,uint64_t exact=0,long off=0,const unsigned char* magic=nullptr,size_t magic_n=0) {
+    struct stat st={};
+    if(stat(p,&st)!=0){
+        const int e=errno?errno:EIO;
+        return {e==ENOENT?"AUSENTE":(e==EACCES||e==EPERM?"ERRO ACESSO":"ERRO STAT"),e,0};
+    }
+    if(!S_ISREG(st.st_mode)||st.st_size<0)return {"INVALIDO TIPO",0,0};
+    const uint64_t size=static_cast<uint64_t>(st.st_size);
+    if(size<min||(exact&&size!=exact))return {"INVALIDO TAMANHO",0,size};
+    FILE* f=std::fopen(p,"rb");
+    if(!f){int e=errno?errno:EIO;return {"ERRO ABRIR",e,size};}
     unsigned char b[8]={};
-    bool ok=n<=sizeof(b) && std::fseek(f,off,SEEK_SET)==0 && std::fread(b,1,n,f)==n && !std::memcmp(b,expected,n);
-    std::fclose(f); return ok;
+    const size_t want=magic?magic_n:1;
+    int e=0;const char* reason=nullptr;
+    if(want>sizeof(b)||std::fseek(f,off,SEEK_SET)!=0){e=errno?errno:EIO;reason="ERRO SEEK";}
+    else if(std::fread(b,1,want,f)!=want){e=std::ferror(f)?(errno?errno:EIO):0;reason=e?"ERRO LEITURA":"INVALIDO TRUNCADO";}
+    else if(magic&&std::memcmp(b,magic,want))reason="INVALIDO ASSINATURA";
+    std::fclose(f);
+    return {reason,e,size};
+}
+static void show_probe(const char* name,const Probe& p) {
+    report("%s: %s - %llu B - ERRNO %d",name,p.ok()?"OK":p.reason,(unsigned long long)p.bytes,p.error);
 }
 struct Paths { char kernel[1024],initramfs[1024],args[1024],rootfs[1024],image[1024],payload[1024]; };
 static bool path(char* out,size_t n,const char* prefix,const char* suffix) {
@@ -103,14 +137,49 @@ static bool paths(Paths& p,const char* pre) {
 }
 static const char* validate(const Paths& p) {
     const unsigned char hdr[]={'H','d','r','S'},gz[]={0x1f,0x8b},xz[]={0xfd,0x37,0x7a,0x58,0x5a,0};
-    if(!regular(p.kernel,0x206)||!signature(p.kernel,0x202,hdr,sizeof(hdr))) return "Kernel bzImage ausente ou invalido.";
-    if(!regular(p.initramfs,10)||!signature(p.initramfs,0,gz,sizeof(gz))) return "initramfs.cpio.gz ausente ou invalido.";
-    if(!regular(p.args,1)) return "bootargs.txt ausente ou vazio.";
-    if(!regular(p.image,1)&&!(regular(p.rootfs,12)&&signature(p.rootfs,0,xz,sizeof(xz)))) return "Nobara ausente: copie nobara-ps4-rootfs.tar.xz.";
-    struct stat st={};
-    if(stat(p.payload,&st)!=0||!S_ISREG(st.st_mode)||st.st_size!=static_cast<decltype(st.st_size)>(PAYLOAD_SIZE)) return "Use linux-2048mb-14.02.bin original (538048 bytes).";
+    const Probe kernel=inspect(p.kernel,0x206,0,0x202,hdr,sizeof(hdr));
+    const Probe init=inspect(p.initramfs,10,0,0,gz,sizeof(gz));
+    const Probe args=inspect(p.args,1);
+    const Probe rootfs=inspect(p.rootfs,12,0,0,xz,sizeof(xz));
+    const Probe image=inspect(p.image,1);
+    const Probe payload=inspect(p.payload,PAYLOAD_SIZE,PAYLOAD_SIZE);
+    show_probe("BZIMAGE",kernel);show_probe("INITRAMFS",init);show_probe("BOOTARGS",args);
+    show_probe("NOBARA ROOTFS",rootfs);show_probe("NOBARA IMG",image);show_probe("PAYLOAD 14.02",payload);
+    if(!kernel.ok())return "BZIMAGE: VER DIAGNOSTICO";
+    if(!init.ok())return "INITRAMFS: VER DIAGNOSTICO";
+    if(!args.ok())return "BOOTARGS: VER DIAGNOSTICO";
+    if(!rootfs.ok()&&!image.ok())return "NOBARA: VER ROOTFS E IMG";
+    if(!payload.ok())return "PAYLOAD 14.02: VER DIAGNOSTICO";
     return nullptr;
 }
+#ifdef NOBARA_PS4
+static int dir_probe(const char* path) {
+    std::vector<std::string> names;
+    const int native=usbfix_native_list_directory(path,names);
+    DIR* d=opendir(path);
+    int posix=d?0:(errno?errno:EIO);
+    if(d){errno=0;(void)readdir(d);posix=errno;closedir(d);}
+    report("%s: NATIVE %d - POSIX %d",path,native,posix);
+    return native==0&&posix==0?0:(native?native:-posix);
+}
+static bool diagnose(Paths& p) {
+    row_count=0;
+    const UsbfixGoldhenAccess a=usbfix_request_goldhen_access();
+    report("GH SDK %lld CF %llu REQ %d RET %lld CF %llu",(long long)a.sdk,(unsigned long long)a.sdk_cf,(int)a.access_attempted,(long long)a.access,(unsigned long long)a.access_cf);
+    report("GOLDHEN: %s",a.acknowledged()?"ACESSO CONFIRMADO":"ERRO ACESSO NAO CONFIRMADO");
+    const int data=dir_probe("/data");
+    const int home=dir_probe("/user/home");
+    const int boot=dir_probe("/data/linux/boot");
+    const int payloads=dir_probe("/data/payloads");
+    (void)dir_probe("/mnt/usb0"); // optional, never blocks
+    if(!paths(p,"")){notify("CAMINHO INVALIDO");return false;}
+    const char* err=validate(p);
+    if(!a.acknowledged()){notify("GOLDHEN NAO CONFIRMADO - BOOT BLOQUEADO");return false;}
+    if(data||home||boot||payloads){notify("ACESSO A DIRETORIOS FALHOU - BOOT BLOQUEADO");return false;}
+    if(err){notify(err);return false;}
+    notify("ARQUIVOS OK - INTEGRIDADE COMPLETA NAO TESTADA");return true;
+}
+#endif
 #ifdef NOBARA_PS4
 static int launch(const Paths& p) {
     FILE* f=std::fopen(p.payload,"rb"); if(!f){notify("Falha ao abrir payload.");return 1;}
@@ -157,13 +226,14 @@ int main(int argc,char** argv) {
     Paths p={};
 #ifdef NOBARA_PS4
     (void)argc;(void)argv;
-    if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK)!=0)return 1;
+    notify("INICIANDO INTERFACE SDL");
+    if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK)!=0){notify(SDL_GetError());return 1;}
     window=SDL_CreateWindow("Nobara Launcher",SDL_WINDOWPOS_UNDEFINED,SDL_WINDOWPOS_UNDEFINED,1920,1080,0);
-    if(!window){SDL_Quit();return 2;}
+    if(!window){notify(SDL_GetError());SDL_Quit();return 2;}
     SDL_Surface* surface=SDL_GetWindowSurface(window);
-    if(!surface){SDL_DestroyWindow(window);SDL_Quit();return 3;}
+    if(!surface){notify(SDL_GetError());SDL_DestroyWindow(window);window=nullptr;SDL_Quit();return 3;}
     renderer=SDL_CreateSoftwareRenderer(surface);
-    if(!renderer){SDL_DestroyWindow(window);SDL_Quit();return 4;}
+    if(!renderer){notify(SDL_GetError());SDL_DestroyWindow(window);window=nullptr;SDL_Quit();return 4;}
     SDL_Joystick* joy=SDL_NumJoysticks()>0?SDL_JoystickOpen(0):nullptr;
     notify("APP ABERTO - X PARA VERIFICAR");
     bool running=true;
@@ -171,20 +241,20 @@ int main(int argc,char** argv) {
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             bool press=(e.type==SDL_JOYBUTTONDOWN&&e.jbutton.button==0)||(e.type==SDL_KEYDOWN&&!e.key.repeat&&e.key.keysym.sym==SDLK_RETURN);
-            if(e.type==SDL_QUIT||(e.type==SDL_JOYBUTTONDOWN&&e.jbutton.button==1)||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE))running=false;
+            bool cancel=(e.type==SDL_JOYBUTTONDOWN&&e.jbutton.button==1)||(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE);
+            bool triangle=(e.type==SDL_JOYBUTTONDOWN&&e.jbutton.button==3)||(e.type==SDL_KEYDOWN&&!e.key.repeat&&e.key.keysym.sym==SDLK_t);
+            if(e.type==SDL_QUIT)running=false;
+            if(cancel){if(state==3){state=1;notify("BOOT CANCELADO");}else running=false;}
+            if(triangle&&running&&state==1){state=3;notify("CONFIRME SOMENTE SE ESTIVER PRONTO PARA O BOOT");}
             if(press&&running&&state!=2){
-                if(state==1){
+                if(state==3){
                     state=2;
-                    notify("REVALIDANDO ARQUIVOS ANTES DO BOOT");
-                    const char* err=validate(p);
-                    if(err){state=-1;notify(err);}
+                    notify("REVALIDANDO ACESSO E ARQUIVOS ANTES DO BOOT");
+                    if(!diagnose(p)){state=-1;draw();}
                     else {notify("PREPARANDO PAYLOAD 14.02");int rc=launch(p);if(rc!=0){state=-1;draw();}}
-                    // Do not retry automatically.
                 } else {
-                    notify("VERIFICANDO ARQUIVOS");
-                    const char* err=paths(p,"")?validate(p):"CAMINHO INVALIDO";
-                    state=err?-1:1;
-                    notify(err?err:"ARQUIVOS OK - BOOT AINDA NAO INICIADO");
+                    notify("VERIFICANDO ACESSO E ARQUIVOS");
+                    state=diagnose(p)?1:-1;draw();
                 }
             }
         }

@@ -61,17 +61,17 @@ jobs:
               apt-get install -y --no-install-recommends make libicu66 libssl1.1 ca-certificates python3
               make IV0000-NBRA00001_00-NOBARALAUNCH0000.pkg
             '
-          cp IV0000-NBRA00001_00-NOBARALAUNCH0000.pkg NobaraLauncher_v0.1.2_FW1402.pkg
-          sha256sum NobaraLauncher_v0.1.2_FW1402.pkg > NobaraLauncher_v0.1.2_FW1402.pkg.sha256
+          cp IV0000-NBRA00001_00-NOBARALAUNCH0000.pkg NobaraLauncher_v0.1.3_FW1402.pkg
+          sha256sum NobaraLauncher_v0.1.3_FW1402.pkg > NobaraLauncher_v0.1.3_FW1402.pkg.sha256
 
       - name: Upload PKG
         uses: actions/upload-artifact@v4
         with:
-          name: NobaraLauncher-PS4-FW1402-Diagnostic
+          name: NobaraLauncher-PS4-FW1402-v0.1.3
           retention-days: 14
           if-no-files-found: error
           path: |
-            NobaraLauncher_v0.1.2_FW1402.pkg
-            NobaraLauncher_v0.1.2_FW1402.pkg.sha256
+            NobaraLauncher_v0.1.3_FW1402.pkg
+            NobaraLauncher_v0.1.3_FW1402.pkg.sha256
             tools/baixar_multiboot.ps1
             README.md

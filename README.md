@@ -1,10 +1,10 @@
-# Nobara Launcher PS4 v0.1.2 experimental (firmware 14.02)
+# Nobara Launcher PS4 v0.1.3 experimental (firmware 14.02)
 
-Um aplicativo homebrew que valida a presenca dos arquivos do PS4 Multiboot e envia o carregador original ao BinLoader do GoldHEN exclusivamente em 127.0.0.1:9090. O aplicativo nao instala drivers, nao altera particoes e nao incorpora a distribuicao Linux. O PKG abre uma interface SDL de diagnostico, sem iniciar o Linux. X verifica arquivos; somente um segundo X depois de verificacao positiva envia o carregador. O log opcional fica em /data/nobara-launcher.log. O Multiboot e quem instala e inicia o Linux.
+Um aplicativo homebrew que valida a presenca dos arquivos do PS4 Multiboot e envia o carregador original ao BinLoader do GoldHEN exclusivamente em 127.0.0.1:9090. O aplicativo nao instala drivers, nao altera particoes e nao incorpora a distribuicao Linux. O PKG abre uma interface SDL de diagnostico, sem iniciar o Linux. X solicita acesso GoldHEN por acao explicita e verifica os diretorios e arquivos. Triangulo prepara o boot somente apos sucesso, e X confirma. O cancela. Usa a convencao SDK/CF do USB Link Fixer v1.3.1; a resposta de acesso e os testes de leitura continuam independentes. Exibe errno, tamanho e assinatura dos arquivos, e probes native/POSIX. A leitura parcial nao verifica a integridade completa da distribuicao. O log opcional fica em /data/nobara-launcher.log. O Multiboot e quem instala e inicia o Linux.
 
 ## Build
 
-Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): selecione a compilacao bem-sucedida e baixe o artefato NobaraLauncher-PS4-FW1402-Diagnostic. Inclui PKG, SHA-256, README e script de download dos arquivos originais. O host executa 11 testes de verificacao (sem executar payloads). O OpenOrbis v0.5.4 e verificado por SHA-256.
+Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): selecione a compilacao bem-sucedida e baixe o artefato NobaraLauncher-PS4-FW1402-v0.1.3. Inclui PKG, SHA-256, README e script de download dos arquivos originais. O host executa 14 testes de verificacao (sem executar payloads). O OpenOrbis v0.5.4 e verificado por SHA-256.
 
 ## Instalacao e primeiro teste (firmware 14.02)
 
@@ -20,7 +20,7 @@ Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): seleci
 
 4. O Nobara deve ser um rootfs x86_64, nao imagem ISO ou disco. Nao extraia. Verifique a integridade no PC com xz -t (Linux/WSL) ou 7-Zip Testar.
 5. Teste o boot do Multiboot original pelo GoldHEN primeiro. Selecione Nobara e Install to PS4. O upstream usa um arquivo de imagem no HD e deixa 10 GB livres para o sistema; nao prossiga se houver solicitacao de formatar o HD. Escolha tamanho suficiente para Nobara e jogos. A primeira inicializacao pode ficar sem sinal por 1-2 minutos. A documentacao upstream informa que no firmware 14.02 a primeira tentativa pode desligar o PS4; se isso ocorrer, verifique o console antes de repetir. Nao interrompa uma instalacao em andamento.
-6. Instale o PKG v0.1.2 FW1402 experimental, ative o BinLoader local no GoldHEN e abra o aplicativo. Confira a tela, pressione X para verificar, e somente confirme o boot com um segundo X quando estiver pronto. Com apenas uma distro instalada, o Multiboot inicia automaticamente; com varias, pode mostrar o menu. O aviso de envio nao prova que o boot deu certo.
+6. Instale o PKG v0.1.3 FW1402 experimental, ative o BinLoader local no GoldHEN e abra o aplicativo. Confira a tela, pressione X para verificar acesso e arquivos. Envie uma foto da tela ou o log antes de tentar o boot. Somente se o diagnostico passar, Triangulo prepara a confirmacao e X inicia; O cancela. Com apenas uma distro instalada, o Multiboot inicia automaticamente; com varias, pode mostrar o menu. O aviso de envio nao prova que o boot deu certo.
 
 ## GPU
 

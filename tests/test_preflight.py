@@ -39,4 +39,22 @@ class TestLauncher(unittest.TestCase):
         p.rename(p.with_name("linux-2048mb.bin"))
         self.assertEqual(self.run_app().returncode,1)
     def test_wrong_size(self): self.check_bad("data/payloads/linux-2048mb-14.02.bin",b"x"*345472)
+    def test_missing_diagnostic(self):
+        (self.root/"user/home/nobara-ps4-rootfs.tar.xz").unlink()
+        r=self.run_app()
+        self.assertEqual(r.returncode,1)
+        self.assertIn("NOBARA ROOTFS: AUSENTE",r.stdout)
+        self.assertIn("PAYLOAD 14.02: OK",r.stdout)
+    def test_invalid_diagnostic(self):
+        (self.root/"user/home/nobara-ps4-rootfs.tar.xz").write_bytes(b"x"*32)
+        r=self.run_app()
+        self.assertEqual(r.returncode,1)
+        self.assertIn("NOBARA ROOTFS: INVALIDO ASSINATURA",r.stdout)
+    def test_all_failures_reported(self):
+        (self.root/"data/linux/boot/bootargs.txt").unlink()
+        (self.root/"data/linux/boot/bzImage").write_bytes(b"x"*1024)
+        r=self.run_app()
+        self.assertEqual(r.returncode,1)
+        self.assertIn("BZIMAGE: INVALIDO ASSINATURA",r.stdout)
+        self.assertIn("BOOTARGS: AUSENTE",r.stdout)
 if __name__=="__main__":unittest.main(verbosity=2)
