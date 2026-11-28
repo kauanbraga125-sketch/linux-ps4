@@ -1,10 +1,10 @@
-# Nobara Launcher PS4 v0.1.3 experimental (firmware 14.02)
+# Nobara Launcher PS4 v0.1.4 experimental (firmware 14.02)
 
 Um aplicativo homebrew que valida a presenca dos arquivos do PS4 Multiboot e envia o carregador original ao BinLoader do GoldHEN exclusivamente em 127.0.0.1:9090. O aplicativo nao instala drivers, nao altera particoes e nao incorpora a distribuicao Linux. O PKG abre uma interface SDL de diagnostico, sem iniciar o Linux. X solicita acesso GoldHEN por acao explicita e verifica os diretorios e arquivos. Triangulo prepara o boot somente apos sucesso, e X confirma. O cancela. Usa a convencao SDK/CF do USB Link Fixer v1.3.1; a resposta de acesso e os testes de leitura continuam independentes. Exibe errno, tamanho e assinatura dos arquivos, e probes native/POSIX. A leitura parcial nao verifica a integridade completa da distribuicao. O log opcional fica em /data/nobara-launcher.log. O Multiboot e quem instala e inicia o Linux.
 
 ## Build
 
-Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): selecione a compilacao bem-sucedida e baixe o artefato NobaraLauncher-PS4-FW1402-v0.1.3. Inclui PKG, SHA-256, README e script de download dos arquivos originais. O host executa 14 testes de verificacao (sem executar payloads). O OpenOrbis v0.5.4 e verificado por SHA-256.
+Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): selecione a compilacao bem-sucedida e baixe o artefato NobaraLauncher-PS4-FW1402-v0.1.4. Inclui PKG, SHA-256, README e script de download dos arquivos originais. O host executa 19 testes de verificacao (sem executar payloads). O OpenOrbis v0.5.4 e verificado por SHA-256.
 
 ## Instalacao e primeiro teste (firmware 14.02)
 
@@ -20,7 +20,11 @@ Aba [Actions](https://github.com/kauanbraga125-sketch/linux-ps4/actions): seleci
 
 4. O Nobara deve ser um rootfs x86_64, nao imagem ISO ou disco. Nao extraia. Verifique a integridade no PC com xz -t (Linux/WSL) ou 7-Zip Testar.
 5. Teste o boot do Multiboot original pelo GoldHEN primeiro. Selecione Nobara e Install to PS4. O upstream usa um arquivo de imagem no HD e deixa 10 GB livres para o sistema; nao prossiga se houver solicitacao de formatar o HD. Escolha tamanho suficiente para Nobara e jogos. A primeira inicializacao pode ficar sem sinal por 1-2 minutos. A documentacao upstream informa que no firmware 14.02 a primeira tentativa pode desligar o PS4; se isso ocorrer, verifique o console antes de repetir. Nao interrompa uma instalacao em andamento.
-6. Instale o PKG v0.1.3 FW1402 experimental, ative o BinLoader local no GoldHEN e abra o aplicativo. Confira a tela, pressione X para verificar acesso e arquivos. Envie uma foto da tela ou o log antes de tentar o boot. Somente se o diagnostico passar, Triangulo prepara a confirmacao e X inicia; O cancela. Com apenas uma distro instalada, o Multiboot inicia automaticamente; com varias, pode mostrar o menu. O aviso de envio nao prova que o boot deu certo.
+6. Instale o PKG v0.1.4 FW1402 experimental, ative o BinLoader local no GoldHEN e abra o aplicativo. Confira a tela, pressione X para verificar acesso e arquivos. Envie uma foto da tela ou o log antes de tentar o boot. Somente se o diagnostico passar, Triangulo prepara a confirmacao e X inicia; O cancela. Com apenas uma distro instalada, o Multiboot inicia automaticamente; com varias, pode mostrar o menu. O aviso de envio nao prova que o boot deu certo.
+
+## Localizacao manual e caminho salvo
+
+Pressione Quadrado para abrir o navegador (interno /user/home, /data, USB0-7). Use o direcional, X para abrir uma pasta ou selecionar arquivo, O para voltar. Triangulo no navegador limpa a selecao salva. O launcher verifica cabecalho e guarda a selecao em /data/nobara-launcher-selection.cfg, revalidada automaticamente no proximo X. Nao copia, move, renomeia nem apaga arquivos Linux. A selecao deve estar diretamente em /user/home e ter nome <nome>-ps4-rootfs.tar.xz, .tar.gz, .tar.bz2 ou <nome>-ps4.img para o Multiboot original encontra-la. Fora desse padrao o boot fica bloqueado ate corrigir o local/nome e selecionar de novo (ou limpar a selecao). A leitura de assinatura nao verifica integridade completa nem identifica o sistema operacional. Imagens sao verificadas pelo magic ext4. Se houver varias distros, a escolha final ocorre no Multiboot. O boot ainda exige Triangulo e X, sem envio automatico.
 
 ## GPU
 

@@ -13,7 +13,7 @@ class TestLauncher(unittest.TestCase):
         self.root=pathlib.Path(temp.name)
         for name,data in {"data/linux/boot/bzImage":b"\0"*0x202+b"HdrS"+b"\0"*20,"data/linux/boot/initramfs.cpio.gz":b"\x1f\x8b"+b"\0"*12,"data/linux/boot/bootargs.txt":b"quiet\n","user/home/nobara-ps4-rootfs.tar.xz":b"\xfd7zXZ\0"+b"\0"*20,"data/payloads/linux-2048mb-14.02.bin":b"TEST_ONLY_NOT_EXECUTABLE".ljust(538048,b"\0")}.items():
             p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data)
-    def run_app(self): return subprocess.run([str(self.bin),str(self.root)],capture_output=True,text=True)
+    def run_app(self,selected=None): return subprocess.run([str(self.bin),str(self.root)]+([str(selected)] if selected else []),capture_output=True,text=True)
     def check_bad(self,path,data=None):
         p=self.root/path
         if data is None:p.unlink()
@@ -28,7 +28,7 @@ class TestLauncher(unittest.TestCase):
     def test_rootfs_bad(self): self.check_bad("user/home/nobara-ps4-rootfs.tar.xz",b"not xz")
     def test_installed(self):
         (self.root/"user/home/nobara-ps4-rootfs.tar.xz").unlink()
-        (self.root/"user/home/nobara-ps4.img").write_bytes(b"test")
+        (self.root/"user/home/nobara-ps4.img").write_bytes(b"\0"*1080+b"\x53\xef")
         self.assertEqual(self.run_app().returncode,0)
     def test_empty_payload(self): self.check_bad("data/payloads/linux-2048mb-14.02.bin",b"")
     def test_large_payload(self):
@@ -43,13 +43,13 @@ class TestLauncher(unittest.TestCase):
         (self.root/"user/home/nobara-ps4-rootfs.tar.xz").unlink()
         r=self.run_app()
         self.assertEqual(r.returncode,1)
-        self.assertIn("NOBARA ROOTFS: AUSENTE",r.stdout)
+        self.assertIn("NOBARA ROOTFS XZ: AUSENTE",r.stdout)
         self.assertIn("PAYLOAD 14.02: OK",r.stdout)
     def test_invalid_diagnostic(self):
         (self.root/"user/home/nobara-ps4-rootfs.tar.xz").write_bytes(b"x"*32)
         r=self.run_app()
         self.assertEqual(r.returncode,1)
-        self.assertIn("NOBARA ROOTFS: INVALIDO ASSINATURA",r.stdout)
+        self.assertIn("NOBARA ROOTFS XZ: INVALIDO ASSINATURA",r.stdout)
     def test_all_failures_reported(self):
         (self.root/"data/linux/boot/bootargs.txt").unlink()
         (self.root/"data/linux/boot/bzImage").write_bytes(b"x"*1024)
@@ -57,4 +57,28 @@ class TestLauncher(unittest.TestCase):
         self.assertEqual(r.returncode,1)
         self.assertIn("BZIMAGE: INVALIDO ASSINATURA",r.stdout)
         self.assertIn("BOOTARGS: AUSENTE",r.stdout)
+    def test_gzip_rootfs(self):
+        (self.root/"user/home/nobara-ps4-rootfs.tar.xz").unlink()
+        (self.root/"user/home/nobara-ps4-rootfs.tar.gz").write_bytes(b"\x1f\x8b"+b"\0"*20)
+        self.assertEqual(self.run_app().returncode,0)
+    def test_bzip2_rootfs(self):
+        (self.root/"user/home/nobara-ps4-rootfs.tar.xz").unlink()
+        (self.root/"user/home/nobara-ps4-rootfs.tar.bz2").write_bytes(b"BZh"+b"\0"*20)
+        self.assertEqual(self.run_app().returncode,0)
+    def test_manual_supported(self):
+        path=self.root/"user/home/nobara-alt-ps4-rootfs.tar.xz"
+        (self.root/"user/home/nobara-ps4-rootfs.tar.xz").rename(path)
+        self.assertEqual(self.run_app(path).returncode,0)
+    def test_manual_unsupported_location(self):
+        path=self.root/"data/nobara-ps4-rootfs.tar.xz"
+        (self.root/"user/home/nobara-ps4-rootfs.tar.xz").rename(path)
+        r=self.run_app(path)
+        self.assertEqual(r.returncode,1)
+        self.assertIn("CAMINHO MULTIBOOT: FORA",r.stdout)
+    def test_manual_corrupt_image(self):
+        path=self.root/"user/home/nobara-alt-ps4.img"
+        path.write_bytes(b"x"*2000)
+        r=self.run_app(path)
+        self.assertEqual(r.returncode,1)
+        self.assertIn("ARQUIVO SELECIONADO: INVALIDO ASSINATURA",r.stdout)
 if __name__=="__main__":unittest.main(verbosity=2)
