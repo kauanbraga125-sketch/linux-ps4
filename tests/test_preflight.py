@@ -1,4 +1,4 @@
-import pathlib, subprocess, tempfile, unittest
+import pathlib, subprocess, tempfile, unittest, hashlib
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class TestLauncher(unittest.TestCase):
     @classmethod
@@ -92,4 +92,26 @@ class TestLauncher(unittest.TestCase):
         r=self.run_app()
         self.assertEqual(r.returncode,0)
         self.assertIn("NOBARA ROOTFS XZ: OK - %d B"%size,r.stdout)
+    def test_sha256_vectors(self):
+        p=self.root/"sha.bin"
+        for n in (0,1,3,55,56,57,63,64,65,127,128,129,16383,16384,16385,1000000):
+            blob=bytes((i*13+7)%256 for i in range(n));p.write_bytes(blob)
+            r=subprocess.run([str(self.bin),"--sha256",str(p)],capture_output=True,text=True)
+            self.assertEqual(r.returncode,0);self.assertEqual(r.stdout.strip(),hashlib.sha256(blob).hexdigest(),n)
+    def test_sha256_known_abc(self):
+        p=self.root/"abc";p.write_bytes(b"abc")
+        r=subprocess.run([str(self.bin),"--sha256",str(p)],capture_output=True,text=True)
+        self.assertEqual(r.stdout.strip(),"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    def test_verify_rejects_dummy_files(self):
+        r=subprocess.run([str(self.bin),"--verify",str(self.root)],capture_output=True,text=True)
+        self.assertEqual(r.returncode,1)
+        self.assertIn("SHA256 BETA8: BZ ERRO INIT ERRO ARGS ERRO PAYLOAD ERRO",r.stdout)
+    def test_verify_rejects_missing_files(self):
+        (self.root/"data/payloads/linux-2048mb-14.02.bin").unlink()
+        r=subprocess.run([str(self.bin),"--verify",str(self.root)],capture_output=True,text=True)
+        self.assertEqual(r.returncode,1);self.assertIn("PAYLOAD: DIVERGENTE",r.stdout)
+    def test_no_payload_execution_code(self):
+        source=(ROOT/"src/launcher.cpp").read_text()
+        for marker in ("sceNetSend(","sceNetConnect(","static int launch(","state==3"):
+            self.assertNotIn(marker,source)
 if __name__=="__main__":unittest.main(verbosity=2)

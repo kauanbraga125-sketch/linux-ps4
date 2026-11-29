@@ -11,20 +11,18 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include "sha256.h"
 #ifdef NOBARA_PS4
-#include <orbis/Net.h>
 #include <orbis/libkernel.h>
-#include <orbis/Sysmodule.h>
 #include <SDL2/SDL.h>
 #include "native_catalog.h"
 #endif
-static const unsigned PORT=9090;
 static const size_t PAYLOAD_SIZE=538048; // Multiboot v1.5.0-beta.8, firmware 14.02
 #ifdef NOBARA_PS4
 static SDL_Window* window=nullptr;
 static SDL_Renderer* renderer=nullptr;
 static char status[160]="APP ABERTO - AGUARDANDO TESTE";
-static int state=0; // 0 idle, 1 checked, 2 attempted, -1 error, 3 confirm
+static int state=0; // 0 idle, 1 checked, -1 error; diagnostic only
 static char rows[16][192]={};
 static int row_count=0;
 struct BrowserEntry { std::string name; bool directory; };
@@ -78,15 +76,15 @@ static void draw() {
     if(!renderer||!window)return;
     SDL_SetRenderDrawColor(renderer,12,20,32,255);SDL_RenderClear(renderer);
     SDL_Rect banner={0,0,1920,180};SDL_SetRenderDrawColor(renderer,32,67,112,255);SDL_RenderFillRect(renderer,&banner);
-    text_at("NOBARA LAUNCHER 0.1.5",110,64,10,240,245,255);
+    text_at("NOBARA LAUNCHER 0.1.6",110,64,10,240,245,255);
     if(browsing){draw_browser();SDL_RenderPresent(renderer);SDL_UpdateWindowSurface(window);return;}
-    text_at("FIRMWARE 14.02 - DIAGNOSTICO DE ACESSO E ARQUIVOS",110,205,5,130,190,255);
+    text_at("FW 14.02 - DIAGNOSTICO SEGURO - SEM BOOT",110,205,5,130,190,255);
     text_at(status,110,257,5,state<0?255:180,state<0?135:240,155);
     for(int i=0;i<row_count;i++){
         bool bad=std::strstr(rows[i],"ERRO")||std::strstr(rows[i],"AUSENTE")||std::strstr(rows[i],"INVALIDO");
         text_at(rows[i],110,315+i*38,4,bad?255:205,bad?164:220,bad?150:235);
     }
-    text_at(state==3?"X: CONFIRMAR BOOT - O: CANCELAR":state==1?"X: REVERIFICAR - TRIANGULO: PREPARAR BOOT":"X: VERIFICAR ACESSO E ARQUIVOS",110,940,5,235,240,250);
+    text_at("X: VERIFICAR ARQUIVOS E SHA256 - BOOT DESATIVADO",110,940,5,235,240,250);
     text_at("QUADRADO: LOCALIZAR NOBARA - O: SAIR",110,996,4,180,190,205);
     SDL_RenderPresent(renderer);SDL_UpdateWindowSurface(window);
 }
@@ -100,14 +98,19 @@ static void notify(const char* msg) {
     draw();
 #endif
 }
+static void log_detail(const char* msg) {
+    std::puts(msg);
+#ifdef NOBARA_PS4
+    FILE* f=std::fopen("/data/nobara-launcher.log","a");
+    if(f){std::fprintf(f,"%s\n",msg);std::fclose(f);}
+#endif
+}
 static void report(const char* fmt,...) {
     char msg[192]={};
     va_list ap;va_start(ap,fmt);std::vsnprintf(msg,sizeof(msg),fmt,ap);va_end(ap);
-    std::puts(msg);
+    log_detail(msg);
 #ifdef NOBARA_PS4
     if(row_count<16)std::snprintf(rows[row_count++],sizeof(rows[0]),"%s",msg);
-    FILE* f=std::fopen("/data/nobara-launcher.log","a");
-    if(f){std::fprintf(f,"%s\n",msg);std::fclose(f);}
 #endif
 }
 struct Probe { const char* reason; int error; uint64_t bytes; bool ok()const{return reason==nullptr;} };
@@ -158,6 +161,26 @@ static bool paths(Paths& p,const char* pre) {
         && path(p.rootfs,sizeof(p.rootfs),pre,"/user/home/nobara-ps4-rootfs.tar.xz")
         && path(p.image,sizeof(p.image),pre,"/user/home/nobara-ps4.img")
         && path(p.payload,sizeof(p.payload),pre,"/data/payloads/linux-2048mb-14.02.bin");
+}
+static bool verify_boot_hashes(const Paths& p) {
+    struct Expected { const char* label; const char* file; uint64_t size; const char* hash; };
+    const Expected files[]={
+        {"BZ",p.kernel,17445888,"c820e78ecf171c4a4c8740f2c5c0540b4b8024e183ffa3655560ecda922ee2e8"},
+        {"INIT",p.initramfs,12443302,"515d1c3693e126b30772ac9d06bd33039df777047f9dc62b4254d19bd190b072"},
+        {"ARGS",p.args,247,"cf41a4660a40236219919625c62b409e4ba7b21a9a71dc13f2fbbab3919581f6"},
+        {"PAYLOAD",p.payload,538048,"c419959ad0b3d14cb4b73120f417cbca16d9b6796b9c7753d05f25ddc660337c"}
+    };
+    bool all=true;std::string line="SHA256 BETA8:";
+    for(const auto& x:files){
+        char digest[65]={};uint64_t bytes=0;
+        bool read=sha256_file(x.file,x.size,digest,bytes);
+        bool pass=read&&bytes==x.size&&std::strcmp(digest,x.hash)==0;
+        char detail[256];
+        std::snprintf(detail,sizeof(detail),"SHA256 %s: %s - %llu B - LIDO %s - ESPERADO %s",x.label,pass?"OK":"DIVERGENTE",(unsigned long long)bytes,read?digest:"ERRO LEITURA OU EXCESSO",x.hash);
+        log_detail(detail);
+        line+=" ";line+=x.label;line+=pass?" OK":" ERRO";all=all&&pass;
+    }
+    report("%s",line.c_str());return all;
 }
 static bool ends(const std::string& s,const char* suffix) {
     const size_t n=std::strlen(suffix);
@@ -326,6 +349,7 @@ static int dir_probe(const char* path) {
 }
 static bool diagnose(Paths& p) {
     row_count=0;
+    log_detail("=== DIAGNOSTICO V0.1.6 - BOOT DESATIVADO ===");
     const UsbfixGoldhenAccess a=usbfix_request_goldhen_access();
     report("GH SDK %lld CF %llu REQ %d RET %lld CF %llu",(long long)a.sdk,(unsigned long long)a.sdk_cf,(int)a.access_attempted,(long long)a.access,(unsigned long long)a.access_cf);
     report("GOLDHEN: %s",a.acknowledged()?"ACESSO CONFIRMADO":"ERRO ACESSO NAO CONFIRMADO");
@@ -333,56 +357,19 @@ static bool diagnose(Paths& p) {
     const int home=dir_probe("/user/home");
     const int boot=dir_probe("/data/linux/boot");
     const int payloads=dir_probe("/data/payloads");
-    (void)dir_probe("/mnt/usb0"); // optional, never blocks
+    std::string usb="USB PASTAS LEGIVEIS:";
+    for(int i=0;i<8;++i){char dir[24];std::snprintf(dir,sizeof(dir),"/mnt/usb%d",i);DIR* d=opendir(dir);if(d){closedir(d);usb+=" ";usb+=char('0'+i);}}
+    report("%s",usb.c_str());
     if(!paths(p,"")){notify("CAMINHO INVALIDO");return false;}
     saved_path=a.acknowledged()?load_selection():"";
+    if(!a.acknowledged()){notify("GOLDHEN NAO CONFIRMADO");return false;}
+    if(data||home||boot||payloads){notify("ACESSO A DIRETORIOS FALHOU");return false;}
+    notify("CALCULANDO SHA256 DOS QUATRO ARQUIVOS");
+    const bool hashes=verify_boot_hashes(p);
     const char* err=validate(p,saved_path);
-    if(!a.acknowledged()){notify("GOLDHEN NAO CONFIRMADO - BOOT BLOQUEADO");return false;}
-    if(data||home||boot||payloads){notify("ACESSO A DIRETORIOS FALHOU - BOOT BLOQUEADO");return false;}
+    if(!hashes){notify("SHA256 DIVERGENTE - VEJA LOG");return false;}
     if(err){notify(err);return false;}
-    notify("ARQUIVOS OK - INTEGRIDADE COMPLETA NAO TESTADA");return true;
-}
-#endif
-#ifdef NOBARA_PS4
-static int launch(const Paths& p) {
-    FILE* f=std::fopen(p.payload,"rb"); if(!f){notify("Falha ao abrir payload.");return 1;}
-    if(std::fseek(f,0,SEEK_END)!=0){std::fclose(f);notify("Falha ao medir payload.");return 1;}
-    long len=std::ftell(f);
-    if(len!=static_cast<long>(PAYLOAD_SIZE)||std::fseek(f,0,SEEK_SET)!=0){std::fclose(f);notify("Payload invalido.");return 1;}
-    unsigned char* data=static_cast<unsigned char*>(std::malloc(static_cast<size_t>(len)));
-    if(!data){std::fclose(f);notify("Memoria insuficiente.");return 1;}
-    size_t n=std::fread(data,1,static_cast<size_t>(len),f);
-    int extra=std::fgetc(f);
-    bool ok=n==static_cast<size_t>(len)&&extra==EOF&&!std::ferror(f);
-    std::fclose(f);
-    if(!ok){std::free(data);notify("Falha de leitura.");return 1;}
-    notify("CARREGANDO MODULO NET");
-    int mod=static_cast<int>(sceSysmoduleLoadModuleInternal(ORBIS_SYSMODULE_INTERNAL_NET));
-    if(mod<0){std::free(data);notify("FALHA MODULO NET");return 1;}
-    notify("INICIALIZANDO REDE");
-    int init=sceNetInit();
-    if(init<0){char info[80];std::snprintf(info,sizeof(info),"NET INIT: %08X",static_cast<unsigned>(init));notify(info);}
-    notify("ABRINDO SOCKET LOCAL");
-    int fd=sceNetSocket("nobara-local",2,1,0);
-    if(fd<0){std::free(data);notify("Falha ao criar socket.");return 1;}
-    alignas(8) unsigned char addr[16]={16,2,static_cast<unsigned char>(PORT>>8),static_cast<unsigned char>(PORT&255),127,0,0,1};
-    notify("CONECTANDO PAYLOADER PORTA 9090");
-    if(sceNetConnect(fd,reinterpret_cast<const OrbisNetSockaddr*>(addr),sizeof(addr))<0){
-        sceNetSocketClose(fd);std::free(data);notify("Ative o BinLoader no GoldHEN.");return 1;
-    }
-    notify("Iniciando carregador Linux.");
-    size_t sent=0;
-    while(sent<n){
-        size_t count=n-sent>16384?16384:n-sent;
-        int rc=sceNetSend(fd,data+sent,count,0);
-        if(rc<=0||static_cast<size_t>(rc)>count)break;
-        sent+=static_cast<size_t>(rc);
-    }
-    sceNetShutdown(fd,1);sceNetSocketClose(fd);std::free(data);
-    if(sent!=n){notify("Envio incompleto. Verifique antes de repetir.");return 1;}
-    notify("Payload enviado; boot ainda nao confirmado.");
-    SDL_Delay(5000);
-    return 0;
+    notify("BOOT ORIGINAL OK - ROOTFS APENAS CABECALHO - SEM EXECUCAO");return true;
 }
 #endif
 int main(int argc,char** argv) {
@@ -423,26 +410,25 @@ int main(int argc,char** argv) {
                 else if(press)browser_pick();
                 continue;
             }
-            if(square&&state!=2&&state!=3){browser_start();continue;}
-            if(cancel){if(state==3){state=1;notify("BOOT CANCELADO");}else running=false;}
-            if(triangle&&running&&state==1){state=3;notify("CONFIRME SOMENTE SE ESTIVER PRONTO PARA O BOOT");}
-            if(press&&running&&state!=2){
-                if(state==3){
-                    state=2;
-                    notify("REVALIDANDO ACESSO E ARQUIVOS ANTES DO BOOT");
-                    if(!diagnose(p)){state=-1;draw();}
-                    else {notify("PREPARANDO PAYLOAD 14.02");int rc=launch(p);if(rc!=0){state=-1;draw();}}
-                } else {
-                    notify("VERIFICANDO ACESSO E ARQUIVOS");
-                    state=diagnose(p)?1:-1;draw();
-                }
-            }
+            if(square){browser_start();continue;}
+            if(cancel){running=false;break;}
+            if(triangle){notify("MODO DIAGNOSTICO - NENHUM PAYLOAD SERA EXECUTADO");continue;}
+            if(press){notify("VERIFICANDO ACESSO E ARQUIVOS");state=diagnose(p)?1:-1;draw();}
         }
         draw();SDL_Delay(33);
     }
     if(joy)SDL_JoystickClose(joy);
     SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();return 0;
 #else
+    if(argc==3&&std::strcmp(argv[1],"--sha256")==0){
+        char digest[65];uint64_t bytes=0;
+        if(!sha256_file(argv[2],64ULL*1024*1024,digest,bytes))return 1;
+        std::puts(digest);return 0;
+    }
+    if(argc==3&&std::strcmp(argv[1],"--verify")==0){
+        if(!paths(p,argv[2]))return 2;
+        return verify_boot_hashes(p)?0:1;
+    }
     if(argc!=2&&argc!=3){std::fprintf(stderr,"Uso: %s DIRETORIO_DE_TESTE [ARQUIVO_SELECIONADO]\n",argv[0]);return 2;}
     if(!paths(p,argv[1])){notify("Caminho muito longo.");return 2;}
     const char* err=validate(p,argc==3?argv[2]:"",argv[1]);if(err){notify(err);return 1;}
